@@ -1,0 +1,280 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  Admin
+  Mentor
+  Student
+}
+
+enum Difficulty {
+  Easy
+  Medium
+  Hard
+}
+
+enum AttemptStatus {
+  InProgress
+  Completed
+  TimedOut
+}
+
+enum SubmissionStatus {
+  Pending
+  Accepted
+  WrongAnswer
+  RuntimeError
+  TimeLimitExceeded
+  CompileError
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  password     String
+  fullName     String
+  role         Role     @default(Student)
+  avatarUrl    String?
+  xp           Int      @default(0)
+  level        Int      @default(1)
+  dailyStreak  Int      @default(0)
+  maxStreak    Int      @default(0)
+  lastQuizDate DateTime?
+  resetToken        String?
+  resetTokenExpiry  DateTime?
+  createdAt    DateTime @default(now())
+
+  quizAttempts      QuizAttempt[]
+  badges            UserBadge[]
+  createdQuizzes    Quiz[]
+  codingSubmissions CodingSubmission[]
+  createdProblems   CodingProblem[]
+  bookmarks         ProblemBookmark[]
+  discussions       ProblemDiscussion[]
+  studyPlans        UserStudyPlan[]
+}
+
+model Category {
+  id         Int     @id @default(autoincrement())
+  name       String
+  iconClass  String  @default("bi-collection")
+  colorHex   String  @default("#6366f1")
+  quizzes    Quiz[]
+  problems   CodingProblem[]
+}
+
+model Quiz {
+  id              Int        @id @default(autoincrement())
+  title           String
+  topic           String
+  description     String?
+  difficulty      Difficulty
+  timeLimitSeconds Int       @default(600)
+  isAIGenerated   Boolean    @default(false)
+  isPublished     Boolean    @default(true)
+  negativeMarking Boolean    @default(false)
+  tags            String?
+  createdAt       DateTime   @default(now())
+  categoryId      Int
+  category        Category   @relation(fields: [categoryId], references: [id])
+  createdById     String
+  createdBy       User       @relation(fields: [createdById], references: [id])
+  questions       Question[]
+  attempts        QuizAttempt[]
+}
+
+model Question {
+  id            Int     @id @default(autoincrement())
+  text          String
+  optionA       String
+  optionB       String
+  optionC       String
+  optionD       String
+  correctOption String
+  explanation   String?
+  orderIndex    Int     @default(0)
+  quizId        Int
+  quiz          Quiz    @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  answers       AttemptAnswer[]
+}
+
+model QuizAttempt {
+  id              Int           @id @default(autoincrement())
+  startedAt       DateTime      @default(now())
+  completedAt     DateTime?
+  score           Int           @default(0)
+  totalQuestions  Int
+  correctAnswers  Int           @default(0)
+  wrongAnswers    Int           @default(0)
+  status          AttemptStatus @default(InProgress)
+  timeTakenSeconds Int          @default(0)
+  xpGained        Int          @default(0)
+  userId          String
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  quizId          Int
+  quiz            Quiz          @relation(fields: [quizId], references: [id])
+  answers         AttemptAnswer[]
+}
+
+model AttemptAnswer {
+  id             Int         @id @default(autoincrement())
+  selectedOption String?
+  isCorrect      Boolean     @default(false)
+  attemptId      Int
+  attempt        QuizAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  questionId     Int
+  question       Question    @relation(fields: [questionId], references: [id])
+}
+
+model Badge {
+  id          Int         @id @default(autoincrement())
+  name        String
+  description String
+  iconClass   String
+  colorHex    String
+  xpRequired  Int
+  users       UserBadge[]
+}
+
+model UserBadge {
+  id       Int      @id @default(autoincrement())
+  earnedAt DateTime @default(now())
+  userId   String
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  badgeId  Int
+  badge    Badge    @relation(fields: [badgeId], references: [id])
+}
+
+model CodingProblem {
+  id          Int               @id @default(autoincrement())
+  title       String
+  description String
+  constraints String?
+  sampleInput String?
+  sampleOutput String?
+  difficulty  Difficulty
+  tags        String?
+  isPublished Boolean           @default(true)
+  createdAt   DateTime          @default(now())
+  categoryId  Int
+  category    Category          @relation(fields: [categoryId], references: [id])
+  createdById String
+  createdBy   User              @relation(fields: [createdById], references: [id])
+  testCases   TestCase[]
+  submissions CodingSubmission[]
+  bookmarks   ProblemBookmark[]
+  discussions ProblemDiscussion[]
+  potd        ProblemOfTheDay[]
+  studyItems  StudyPlanItem[]
+}
+
+model TestCase {
+  id              Int           @id @default(autoincrement())
+  input           String
+  expectedOutput  String
+  isHidden        Boolean       @default(false)
+  orderIndex      Int           @default(0)
+  problemId       Int
+  problem         CodingProblem @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  results         TestCaseResult[]
+}
+
+model CodingSubmission {
+  id              Int              @id @default(autoincrement())
+  code            String
+  language        String
+  status          SubmissionStatus @default(Pending)
+  testCasesPassed Int              @default(0)
+  totalTestCases  Int              @default(0)
+  executionTimeMs Int?
+  errorMessage    String?
+  xpGained        Int              @default(0)
+  submittedAt     DateTime         @default(now())
+  userId          String
+  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  problemId       Int
+  problem         CodingProblem    @relation(fields: [problemId], references: [id])
+  testCaseResults TestCaseResult[]
+}
+
+model TestCaseResult {
+  id             Int              @id @default(autoincrement())
+  passed         Boolean
+  actualOutput   String?
+  errorMessage   String?
+  executionTimeMs Int?
+  submissionId   Int
+  submission     CodingSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  testCaseId     Int
+  testCase       TestCase         @relation(fields: [testCaseId], references: [id])
+}
+
+model ProblemOfTheDay {
+  id        Int           @id @default(autoincrement())
+  date      DateTime      @unique
+  bonusXP   Int           @default(25)
+  problemId Int
+  problem   CodingProblem @relation(fields: [problemId], references: [id])
+}
+
+model ProblemBookmark {
+  id           Int           @id @default(autoincrement())
+  bookmarkedAt DateTime      @default(now())
+  userId       String
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  problemId    Int
+  problem      CodingProblem @relation(fields: [problemId], references: [id])
+  @@unique([userId, problemId])
+}
+
+model ProblemDiscussion {
+  id        Int           @id @default(autoincrement())
+  content   String
+  upvotes   Int           @default(0)
+  createdAt DateTime      @default(now())
+  userId    String
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  problemId Int
+  problem   CodingProblem @relation(fields: [problemId], references: [id])
+  parentId  Int?
+  parent    ProblemDiscussion?  @relation("Replies", fields: [parentId], references: [id])
+  replies   ProblemDiscussion[] @relation("Replies")
+}
+
+model StudyPlan {
+  id           Int             @id @default(autoincrement())
+  title        String
+  description  String?
+  durationDays Int
+  isPublished  Boolean         @default(true)
+  createdAt    DateTime        @default(now())
+  items        StudyPlanItem[]
+  enrollments  UserStudyPlan[]
+}
+
+model StudyPlanItem {
+  id          Int           @id @default(autoincrement())
+  dayNumber   Int
+  note        String?
+  planId      Int
+  plan        StudyPlan     @relation(fields: [planId], references: [id], onDelete: Cascade)
+  problemId   Int
+  problem     CodingProblem @relation(fields: [problemId], references: [id])
+}
+
+model UserStudyPlan {
+  id         Int       @id @default(autoincrement())
+  enrolledAt DateTime  @default(now())
+  currentDay Int       @default(1)
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  planId     Int
+  plan       StudyPlan @relation(fields: [planId], references: [id])
+  @@unique([userId, planId])
+}
